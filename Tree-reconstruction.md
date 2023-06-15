@@ -1,5 +1,3 @@
-# Tree reconstruction
-
 To reconstruct a phylogenetic tree for all strains of a given species we used a different approach depending on the species ploidy. You need to have the conda environments `Candida_mine_env` and `phylotools_R_env` (check README of this repository). Note that in the bsc you can activate these repositories with `source /gpfs/projects/bsc40/project/pipelines/anaconda3/etc/profile.d/conda.sh && conda activate <env_name>.` To run the tree reconstructions you'll need run:
 
 1. Activate conda environment:
