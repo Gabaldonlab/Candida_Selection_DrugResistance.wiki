@@ -40,18 +40,15 @@ It may be a filtered version of 'variant_calling_ploidy<ploidy>.tab', which is o
 
 Once you have generated this df, you can save it with "fun.save_object(df, small_vars_filt_file)"
 """
- but you may need to add
 
+# define a df with the paths to the sorted bams of each samples (for coverage calculations)
+df_sorted_bams = pd.DataFrame({sID : {"sampleID":sID, "sorted_bam":"./align_reads_output/%sID/aligned_reads.bam.sorted"%sID} for sID in ["A", "B", "C"]}).transpose()
 
-# generate small_vars_filt_file
+# define the sorted samples
+sorted_samples = sorted(set(df_sorted_bams.sampleID))
 
-
-
-Index(['#Uploaded_variation', '#CHROM', 'POS', 'REF', 'ALT', 'INREPEATS',
-       'ISSNP', 'common_GT', 'mean_DP', 'mean_fractionReadsCov_PASS_algs',
-       'relative_CN', 'sampleID', 'calling_ploidy',
-       'is_protein_altering_inSomeGenes'],
-
+# define the threads
+threads = 48
 
 ```
 
@@ -68,14 +65,30 @@ This is the python pipeline (once the env has been set):
 
 ```python
 
+# define the ploidy
+ploidy = 1
 
 # generate a df with the SNPs that are in positions with coverage >12x in all samples, have no heterozygous SNPs and have no IN/DELs
 haploid_snps_df_uniFormPositions_file = "./haploid_snps_df_uniFormPositions_file.py"
 outdir_generateHaploidSNPs_df = "./generating_haploid_snps_df_uniFormPositions_file"
 fun.generate_haploid_snps_df_uniFormPositions_file(small_vars_filt_file, df_sorted_bams, haploid_snps_df_uniFormPositions_file, min_coverage_pos, outdir_generateHaploidSNPs_df, ploidy, threads=threads)
+fun.delete_folder(outdir_generateHaploidSNPs_df) # clean
 
-    fun.delete_folder(outdir_generateHaploidSNPs_df)
+# generate a fasta file with the haploid SNPs
+haploid_snps_multifasta = "%s/haploid_positions_noINDELS_noHetSNPs_sequence.fasta"
+snps_df = fun.load_object(haploid_snps_df_uniFormPositions_file).set_index("sampleID", drop=False)
+fun.generate_multifasta_from_snps_df(snps_df, haploid_snps_multifasta, sorted_samples, threads=threads, generate_one_aln_each_chrom=True, pickRandomHetSNPs=False)
 
+# generate a concatenated alignment with only variable positions
+haploid_snps_multifasta_onlyVariableSites = "%s.onlyVariableSites.fasta"%haploid_snps_multifasta
+fun.get_multifasta_onlyVariableSites("%s.positions_df.py"%haploid_snps_multifasta, haploid_snps_multifasta_onlyVariableSites, sorted_samples, replace=False)
+
+# generate the tree
+outdir_tree = "./generate_tree_from_SNPs"
+fun.make_folder(outdir_tree)
+
+outfileprefix= "%s/iqtree_unroted"%outdir_tree
+fun.run_cmd("iqtree -s '%s' -pre %s --mem 25G -m TEST+ASC -T AUTO -B 1000"%(haploid_snps_multifasta_onlyVariableSites, outfileprefix), env="Candida_mine_env") # -m  GTR+ASC would do ascertainment bias correction (actually the ASC does). ASC is necessary if you input an alignment that does not span the whole genome (just some positions)
 
 ```
 
