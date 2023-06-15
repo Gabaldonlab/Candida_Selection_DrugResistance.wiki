@@ -19,30 +19,8 @@ sys.path.append("<path_Candida_Selection_DrugResistance>/custom_scripts"); impor
 # define minimum coverage to consider positions (may be changed)
 min_coverage_pos = 12
 
-# Define the .py file (a pickle python object) that is a dataframe (df) with the filtered variants output by perSVade.
-small_vars_filt_file = "./smallVars_filt.py" 
-
-"""
-This df should have one variant in each row (with multiallelic variants split across rows). 
-It may be a filtered version of 'variant_calling_ploidy<ploidy>.tab', which is output by perSVade's 'call_small_variants' module. It should have at lest the following fields (most of them provided in this .tab file):
-
-- '#Uploaded_variation': variant ID
-- '#CHROM': chromosome
-- 'POS': 1-based position 
-- 'REF': reference allel
-- 'ALT': alt allele 
-- 'ISSNP': True/False, indicating if it is a SNP
-- 'common_GT': Genotype (1, 1/1 or 0/1)
-- 'mean_DP': coverage of the position
-- 'mean_fractionReadsCov_PASS_algs': fraction reads covering var
-- 'sampleID': the unique sample ID. You need to add it
-- 'calling_ploidy': the calling ploidy. It could be 1 or 2. One df may have variants called with both ploidy=1 and ploidy=2.
-
-Once you have generated this df, you can save it with "fun.save_object(df, small_vars_filt_file)"
-"""
-
-# define a df with the paths to the sorted bams of each samples (for coverage calculations)
-df_sorted_bams = pd.DataFrame({sID : {"sampleID":sID, "sorted_bam":"./align_reads_output/%sID/aligned_reads.bam.sorted"%sID} for sID in ["A", "B", "C"]}).transpose()
+# define a df with the paths to the sorted bams of each samples (for coverage calculations). This example has data for samples A, B, C
+df_sorted_bams = pd.DataFrame({sID : {"sampleID":sID, "sorted_bam":"./align_reads_output/%s/aligned_reads.bam.sorted"%sID} for sID in ["A", "B", "C"]}).transpose()
 
 # define the sorted samples
 sorted_samples = sorted(set(df_sorted_bams.sampleID))
@@ -50,12 +28,46 @@ sorted_samples = sorted(set(df_sorted_bams.sampleID))
 # define the threads
 threads = 48
 
+# set ploidy
+ploidy = <> # it should be "ploidy=1" or "ploidy=2". This is the ploidy of the organism
+calling_ploidies = <> # it should be a list of the called ploidies. For diploids we used "calling_ploidies=[2]", for haploids we used "calling_ploidies=[1, 2]". Note that we wanted to consider both ploidies in haploids to discard positions with heterozygous SNPs.
+
+# Generate the .py file (a pickle python object) that is a dataframe (df) with the filtered variants for all samples output by perSVade.
+small_vars_filt_file = "./smallVars_filt.py" 
+if fun.file_is_empty(small_vars_filt_file):
+    
+  # generate a df with all variants stacked
+  small_vars_filt = pd.DataFrame()
+  for p in calling_ploidies:
+    for sID in sorted_samples:
+
+      # load df with all variants (unfiltered)
+      df = pd.read_csv("./call_small_variants/%s_%i/variant_calling_ploidy%i.tab"%(sID, p, p), sep="\t")
+
+      # keep some fields
+      df = df[['#Uploaded_variation', '#CHROM', 'POS', 'REF', 'ALT', 'ISSNP', 'common_GT', 'mean_DP', 'mean_fractionReadsCov_PASS_algs', 'NPASS']]
+
+      # add fields
+      df["sampleID"] = sID
+      df["calling_ploidy"] = p
+ 
+      # filter (you may check parameters of NPASS, mean_fractionReadsCov_PASS_algs)
+      df["is_correct_haploid"] = (df.calling_ploidy==1) & (df.mean_fractionReadsCov_PASS_algs>=0.9)
+      df["is_correct_diploid"] = (df.calling_ploidy==2) & (df.mean_fractionReadsCov_PASS_algs>=0.25)
+      df = df[(df.NPASS>=2) & ((df.is_correct_haploid) | (df.is_correct_diploid))]
+      
+      # remove unnecessary fields
+      for f in ["is_correct_haploid", "is_correct_diploid", "NPASS"]: df.drop(f, inplace=True, axis=1)
+      
+      # append
+      small_vars_filt = small_vars_filt.append(df).reset_index(drop=True)
+
+  # save 
+  fun.save_object(small_vars_filt, small_vars_filt_file)
+      
 ```
 
-
 4. Run the tree reconstruction pipeline as specified below for each ploidy
-
-
 
 ## Tree reconstruction in haploids
 
@@ -64,9 +76,6 @@ For haploid species we generated a pseudo-genome sequence for each strain based 
 This is the python pipeline (once the env has been set):
 
 ```python
-
-# define the ploidy
-ploidy = 1
 
 # generate a df with the SNPs that are in positions with coverage >12x in all samples, have no heterozygous SNPs and have no IN/DELs
 haploid_snps_df_uniFormPositions_file = "./haploid_snps_df_uniFormPositions_file.py"
