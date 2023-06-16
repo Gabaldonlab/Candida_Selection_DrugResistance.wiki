@@ -139,7 +139,7 @@ for I in range(1, 100+1):
   outdir_I = "%s/resample_%i"%(outdir_resamplings, I)
   final_file = "%s/tree_was_generated.txt"%outdir_I
 
-  if file_is_empty(final_file): 
+  if fun.file_is_empty(final_file): 
     fun.run_cmd("%s/get_tree_from_snps_df_resamplingHeteroSNPs.py --outdir %s --ref %s --threads %i --snps_df_file %s --samples_file %s"%(scripts_dir, outdir_I, reference_genome, threads, homo_and_hetero_snps_df_correctPositions_file, samples_file), env="Candida_mine_env")
 
   # keep the resampled tree
